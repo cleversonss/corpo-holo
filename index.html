@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Corpo Holo · atlas 3D de anatomia</title>
+<link rel="icon" href="icone.png">
+<meta name="description" content="Atlas 3D do corpo humano para aulas: desmonte músculos, órgãos e esqueleto com o mouse, o toque ou as mãos pela câmera.">
+<style>
+:root{--bg:#04070e;--ink:#e6eefc;--mut:#8ea3c4;--hi:#5fd0ff;--line:rgba(95,208,255,.28)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}#stage.hov{cursor:pointer}
+#stage canvas{display:block;width:100%;height:100%;position:relative;z-index:1}
+#bgcam{position:absolute;display:none;transform:scaleX(-1);object-fit:fill;filter:saturate(.75) brightness(.8)}
+#bgshade{position:absolute;inset:0;display:none;z-index:0;background:radial-gradient(ellipse at 50% 45%,rgba(4,7,14,.15),rgba(4,7,14,.7));pointer-events:none}
+body.ar #bgcam,body.ar #bgshade{display:block}
+body.ar #stkCam video{display:none}
+body.ar #stk .scan{opacity:.5}
+#top{position:fixed;left:16px;right:16px;top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;z-index:8;pointer-events:none}
+#top>*{pointer-events:auto}
+#brand{font:700 15px/1 Sora,Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--hi);text-shadow:0 0 14px rgba(95,208,255,.6);margin-right:8px}
+#brand small{display:block;font:500 10px/1.4 Inter,sans-serif;letter-spacing:.06em;color:var(--mut);text-transform:none;text-shadow:none}
+.chip{font:600 12px/1 Inter,sans-serif;color:var(--ink);background:rgba(8,16,30,.78);border:1px solid var(--line);border-radius:20px;padding:8px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;user-select:none}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.chip.off{opacity:.45}.chip.off i{box-shadow:none}
+.chip:hover{border-color:var(--hi)}
+.sp{flex:1}
+#explode{display:inline-flex;align-items:center;gap:8px;background:rgba(8,16,30,.78);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font:600 12px Inter,sans-serif}
+#explode input{width:130px;accent-color:var(--hi)}
+#zoom{position:fixed;right:16px;bottom:70px;display:flex;flex-direction:column;gap:8px;z-index:8}
+#zoom button{width:40px;height:40px;border-radius:12px;background:rgba(8,16,30,.82);border:1px solid var(--line);color:var(--ink);font:600 18px/1 Inter,sans-serif;cursor:pointer;display:grid;place-items:center}
+#zoom button:hover{border-color:var(--hi);color:var(--hi)}
+#info{position:fixed;right:72px;bottom:56px;width:min(380px,calc(100% - 90px));background:rgba(6,12,24,.86);border:1px solid var(--line);border-left:3px solid var(--c,var(--hi));border-radius:12px;padding:14px 16px;z-index:8;box-shadow:0 0 30px rgba(40,140,255,.14);transition:opacity .25s,transform .25s}
+#info.off{opacity:0;transform:translateY(8px);pointer-events:none}
+#info h2{margin:0 0 4px;font:700 18px/1.2 Sora,Inter,sans-serif;color:var(--c,var(--hi))}
+#info .ly{font:600 10px/1 Inter,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-bottom:8px}
+#info p{margin:0;color:#c9d6ec}
+#info .x{position:absolute;right:8px;top:6px;background:none;border:0;color:var(--mut);font-size:18px;cursor:pointer}
+#tip{position:fixed;z-index:9;pointer-events:none;font:600 12px Inter,sans-serif;background:rgba(6,12,24,.9);border:1px solid var(--line);border-radius:8px;padding:5px 9px;color:var(--ink);transform:translate(14px,-50%);white-space:nowrap;display:none}
+#cred{position:fixed;left:16px;right:16px;bottom:12px;font:11px/1.4 Inter,sans-serif;color:#6c7f9f;z-index:7}
+#cred a{color:#8ea3c4}
+
+.lbl{position:fixed;left:0;top:0;z-index:6;pointer-events:none;font:700 12px/1 Sora,Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--c);text-shadow:0 0 12px var(--c);opacity:0;transition:opacity .3s}
+body.apres .lbl{font-size:18px}
+#toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:rgba(8,16,30,.94);border:1px solid var(--line);border-radius:12px;padding:10px 16px;z-index:20;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90%}
+#toast.on{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:30;background:var(--bg);font:600 13px Sora,Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--hi);transition:opacity .5s}
+#load.off{opacity:0;pointer-events:none}
+body.apres #brand{font-size:20px}
+body.apres .chip,body.apres #explode{font-size:15px;padding:10px 15px}
+body.apres #info{width:min(520px,calc(100% - 90px))}
+body.apres #info h2{font-size:28px}
+body.apres #info p{font-size:18px}
+body.apres #tip{font-size:16px}
+@media (max-width:700px){#brand small{display:none}#explode input{width:90px}#info{bottom:64px;right:64px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="top">
+  <div id="brand">Corpo Holo<small>Atlas 3D de anatomia · protótipo</small></div>
+  <span class="chip" data-layer="musculos" style="--c:#ff5d7a"><i></i>Músculos</span>
+  <span class="chip" data-layer="orgaos" style="--c:#ffb26b"><i></i>Órgãos</span>
+  <span class="chip" data-layer="esqueleto" style="--c:#cfe6ff"><i></i>Esqueleto</span>
+  <span class="sp"></span>
+  <label id="explode">Desmontar <input type="range" min="0" max="140" value="0" aria-label="Desmontar o corpo"></label>
+  <span class="chip" id="apres" title="Tela cheia com letras grandes">Modo apresentação</span>
+</div>
+<div id="zoom"><button id="zi" aria-label="Aproximar" title="Aproximar">+</button><button id="zo" aria-label="Afastar" title="Afastar">−</button><button id="zr" aria-label="Voltar ao início" title="Voltar ao início">⟲</button></div>
+<div id="info" class="off"><button class="x" aria-label="Fechar">×</button><div class="ly"></div><h2></h2><p></p></div>
+<div id="tip"></div>
+<div id="toast"></div>
+<div id="load">Montando o corpo…</div>
+<div id="cred">Modelos: <a href="https://www.z-anatomy.com" target="_blank" rel="noopener">Z-Anatomy</a> (CC BY-SA 4.0), derivados de BodyParts3D, The Database Center for Life Science (CC BY-SA 2.1 Japan). Simplificados para o navegador. Material para ensino, não para diagnóstico.</div>
+<script src="vendor/three.min.js"></script>
+<script src="anatomia.js?v=3c1ba70c"></script>
+<script src="stark.js?v=3c1ba70c"></script>
+</body>
+</html>
